@@ -1,0 +1,235 @@
+{% extends "base.html" %}
+
+{% block title %}{{ site_title }}{% endblock %}
+
+{% block content %}
+
+<div class="row flex-shrink-0">
+  <div class="col-12 flex-shrink-0">
+    <h3>Text search</h3>
+
+    <form id="textSearchForm">
+      <div class="mb-3">
+        <label for="text_string" class="form-label fw-bold">Query</label>
+        <input type="text" class="form-control" id="text_string" name="text_string">
+      </div>
+
+      <div class="mb-3">
+        <label class="form-label d-block fw-bold">Search fields</label>
+        <div class="d-sm-flex flex-wrap gap-3">
+          <div class="form-check mb-0">
+            <input class="form-check-input" type="checkbox" value="chemical_name" id="chemical_name" name="options" checked>
+            <label class="form-check-label" for="chemical_name">Chemical Name</label>
+          </div>
+          <div class="form-check mb-0">
+            <input class="form-check-input" type="checkbox" value="cas_no" id="cas_no" name="options" checked>
+            <label class="form-check-label" for="cas_no">CAS Number</label>
+          </div>
+          <div class="form-check mb-0">
+            <input class="form-check-input" type="checkbox" value="barcode" id="barcode" name="options" checked>
+            <label class="form-check-label" for="barcode">Barcode</label>
+          </div>
+        </div>
+      </div>
+
+      <div class="mb-3">
+        <label class="form-label d-block fw-bold">Method</label>
+        <div class="d-sm-flex flex-wrap gap-3">
+          <div class="form-check mb-0">
+            <input class="form-check-input" type="radio" name="searchMethod" id="partial" value="partial" checked>
+            <label class="form-check-label" for="partial">Partial match</label>
+          </div>
+          <div class="form-check mb-0">
+            <input class="form-check-input" type="radio" name="searchMethod" id="exact" value="exact">
+            <label class="form-check-label" for="exact">Exact match</label>
+          </div>
+        </div>
+      </div>
+
+      <div class="mb-3">
+        <div class="d-sm-flex flex-wrap gap-3">
+          <div class="form-check mb-0">
+            <input class="form-check-input" type="checkbox" value="hide_unavailable" id="hide_unavailable" name="options" checked>
+            <label class="form-check-label fw-bold" for="hide_unavailable">Hide unavailable substances</label>
+          </div>
+        </div>
+      </div>
+
+      <button type="button" class="btn btn-primary" id="saveBtn">Search</button>
+      <button type="reset" class="btn btn-outline-secondary">Clear</button>
+    </form>
+
+    <div id="result"></div>
+  </div>
+</div>
+
+<div class="row flex-grow-1">
+  <div class="col h-100 d-flex flex-column" style="min-height: 0;">
+    <hr class="my-3">
+    <h3>Resulting chemicals</h3>
+    <div class="flex-grow-1" style="min-height: 0;">
+      <div id="gridSubstances" class="ag-theme-quartz h-100"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+  /* Substances table */
+
+  function mergeKey(data) {
+    return `${data.cas}`;
+  }
+
+  const columnDefsSubstance = [
+    {
+      headerName: "Structure",
+      valueGetter: params =>
+        `${params.data.cas}`,
+      spanRows: ({ valueA, valueB }) => valueA && valueA === valueB,
+      autoHeight: true,
+      /* minWidth: 200,*/
+      flex: 2,
+      cellClass: "merged-object-cell",
+      cellRenderer: params => {
+        const wrapper = document.createElement("div");
+        wrapper.style.display = "flex";
+        wrapper.style.gap = "6px";
+        wrapper.style.alignItems = "center";
+        wrapper.style.height = "100%";
+        wrapper.addEventListener("click", (e) => {
+          e.stopPropagation();
+        });
+
+        const img = document.createElement("img");
+        img.src = '{{ url_for('get_picture_mol', type_object='substances', size=50, idx='__MOL_ID__') }}'.replace(
+          "__MOL_ID__", params.data.id);
+        img.alt = "2D Structure";
+        img.style.display = "block";
+        wrapper.appendChild(img);
+
+        return wrapper;
+      },
+    },
+    {
+      headerName: "Name",
+      field: "name",
+      sortable: true,
+      filter: true,
+      flex: 3,
+      autoHeight: true,
+    },
+    {
+      headerName: "Barcode",
+      field: "barcode",
+      sortable: true,
+      filter: true,
+      flex: 2,
+      minWidth: 150,
+      autoHeight: true,
+    },
+    {
+      headerName: "CAS",
+      field: "cas",
+      sortable: true,
+      filter: true,
+      flex: 2,
+      autoHeight: true,
+    },
+    {
+      headerName: "Quantity",
+      field: "quantity",
+      sortable: true,
+      filter: true,
+      flex: 1,
+      autoHeight: true,
+    },
+    {
+      headerName: "Location",
+      field: "location",
+      sortable: true,
+      filter: true,
+      flex: 2,
+      autoHeight: true,
+    },
+    {
+      headerName: "Entry Date",
+      field: "entry",
+      sortable: true,
+      filter: true,
+      flex: 2,
+      autoHeight: true,
+    },
+  ];
+
+  const gridOptionsSubstance = {
+    columnDefs: columnDefsSubstance,
+    rowData: [],
+    domLayout: "autoHeight",
+    overlayNoRowsTemplate: '<span style="padding: 10px;">No results</span>',
+    enableCellTextSelection: true,
+    localeText: { loadingOoo: "Searching...", },
+    rowClassRules: {
+        "group-separator": params => {
+          const current = params.data;
+          if (!current) return false;
+
+          const rowIndex = params.node.rowIndex;
+          if (rowIndex === 0) return true; // separator above first row
+
+          const prevNode = params.api.getDisplayedRowAtIndex(rowIndex - 1);
+          if (!prevNode || !prevNode.data) return false;
+
+          return mergeKey(current) !== mergeKey(prevNode.data);
+        },
+    },
+    enableCellSpan: true,
+    defaultColDef: {
+      resizable: true,
+    },
+    animateRows: true,
+    pagination: true,
+    paginationPageSize: 10,
+    paginationPageSizeSelector: [10, 20, 50, 100],
+
+    onRowClicked: (event) => {
+      window.open(
+        '{{ url_for('item_detail_page', item_id='__MOL_IDp__') }}'.replace("__MOL_IDp__", event.data.id),
+        "_blank", "noopener,noreferrer");
+    },
+  };
+
+  const gridApiSubstances = agGrid.createGrid(document.querySelector("#gridSubstances"), gridOptionsSubstance);
+
+
+
+  /* Text sync */
+
+
+  async function runSearch(form) {
+    gridApiSubstances.setGridOption("loading", true);
+    try {
+      const resp = await fetch("{{ url_for('text_search_process') }}", {method: "POST", body: new FormData(form)});
+      if (!resp.ok) throw new Error(`Server error ${resp.status}`);
+      gridApiSubstances.setGridOption("rowData", await resp.json());
+    } catch (err) {
+      gridApiSubstances.setGridOption("rowData", []);
+      document.getElementById("result").textContent = "Error: " + err.message;
+    } finally {
+      gridApiSubstances.setGridOption("loading", false);
+    }
+  }
+
+  const form = document.getElementById("textSearchForm");
+  const saveBtn = document.getElementById("saveBtn");
+
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    await runSearch(form);
+  });
+
+  saveBtn.addEventListener("click", async (e) => {
+    e.preventDefault();
+    await runSearch(form);
+  });
+</script>
+{% endblock %}

@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+
+{% block title %}{{ site_title }} - Users{% endblock %}
+
+{% block content %}
+
+<div class="row">
+    {% if has_access %}
+      <h2>Users list</h2>
+        <div id="gridUsers" class="ag-theme-quartz grid"></div>
+
+
+      <hr class="my-3" />
+      <h2>New account</h2>
+        <form action="{{ url_for('users_page_post') }}" method="post" class="row row-cols-lg-auto g-3 align-items-end mt-0">
+            <div class="col-12">
+              <label class="form-label" for="username">Name</label>
+              <input type="text" class="form-control mb-2" id="username" name="username"  autocomplete="off" required>
+            </div>
+            <div class="col-12">
+              <label class="form-label" for="barcode">Barcode</label>
+              <input type="text" class="form-control mb-2" id="barcode" name="barcode" autocomplete="off" required>
+            </div>
+            <div class="form-check form-switch col-12" style="padding-left:1em !important; padding-bottom:6px !important">
+                <div class='row'><label class="form-label" for="new_admin">Account type</label></div>
+                <div class='row'><input type="checkbox" id="new_admin" name="new_admin" data-toggle="toggle"
+                                        data-onlabel="Admin" data-offlabel="User" data-onstyle="outline-danger" data-offstyle="outline-secondary" /></div>
+            </div>
+            <div class="col-12">
+              <label class="form-label" for="admin_barcode">Admin Barcode</label>
+              <input type="password" class="form-control mb-2" id="admin_barcode" name="admin_barcode" autocomplete="off" required>
+            </div>
+            <div class="col-auto">
+              <button type="submit" class="btn btn-primary mb-2">Add</button>
+            </div>
+        </form>
+      <script>
+        const rowDataInfo = {{ users_list | tojson }};
+        const columnDefsInfo = [
+          { field: "User", headerName: "User", flex: 2 },
+          { field: "Barcode", headerName: "Barcode", flex: 2 },
+          { field: "Admin", headerName: "Admin", flex: 1 }
+        ];
+        const gridOptionsInfo = {
+          columnDefs: columnDefsInfo,
+          rowData: rowDataInfo,
+          domLayout: "autoHeight",
+          defaultColDef: {
+            resizable: true,
+          },
+        };
+
+        agGrid.createGrid(document.querySelector("#gridUsers"), gridOptionsInfo);
+      </script>
+
+    {% else %}
+        <div class="row modal-content border-danger" style="border:1px !important">
+            <h2 class="text-danger">Restricted access</h2>
+            <form action="{{ url_for('users_page_post') }}" method="post" class="row row-cols-lg-auto g-3 align-items-end mt-0">
+                <div class="col-12">
+                  <label class="form-label" for="admin_barcode">Admin Barcode</label>
+                  <input type="password" class="form-control mb-2" id="admin_barcode" name="admin_barcode" autocomplete="off" required>
+                </div>
+                <div class="col-auto">
+                  <button type="submit" class="btn btn-primary mb-2">Access</button>
+                </div>
+            </form>
+        </div>
+    {% endif %}
+</div>
+
+{% endblock %}

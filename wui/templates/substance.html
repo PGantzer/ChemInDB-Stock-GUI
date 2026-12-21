@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+
+{% block title %}{{ site_title }} - {{item.barcode}}{% endblock %}
+
+{% block content %}
+
+
+
+<div class="row">
+  <div class="col-sm-6 border-end pe-3">
+    <h3>{{ item.barcode }} structure</h3>
+    <p class="text-center">
+      <img src="{{ url_for('get_picture_mol', type_object='substances', size=75, idx=item.id) }}" alt="Substance {{ item.id }}"/>
+    </p>
+  </div>
+
+
+  <div class="col-sm-6 mb-0">
+    <hr class="d-sm-none">
+    <h3>Status</h3>
+    <p>{{ status }}</p>
+    <div class="row">
+      <form action="{{ url_for('item_status_change', item_id=item.id) }}" method="post">
+        <div class="col">
+          <input id="barcode" name="barcode" type="text" placeholder="Barcode" class="form-control" autocomplete="off" required />
+          <button type="submit" name="action" value="use_substance" class="btn btn-outline-primary mt-1">Use it</button>
+          <button type="submit" name="action" value="free_substance" class="btn btn-outline-success mt-1">Free it</button>
+          <button type="submit" name="action" value="empty_substance" class="btn btn-outline-danger mt-1">Declare empty</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <hr class="my-3">
+
+  <h3>Chemical information</h3>
+    <div id="gridInfo" class="ag-theme-quartz grid"></div>
+
+
+  <hr class="my-3">
+
+  <h3>Chemical history</h3>
+    <div id="gridHistory" class="ag-theme-quartz grid"></div>
+
+</div>
+
+<script>
+    const rowDataInfo = {{ info | tojson }};
+    const columnDefsInfo = [
+      { field: "Property", headerName: "Property", flex: 1 },
+      { field: "Value", headerName: "Value", flex: 2 }
+    ];
+    const gridOptionsInfo = {
+      columnDefs: columnDefsInfo,
+      rowData: rowDataInfo,
+      domLayout: "autoHeight",
+      enableCellTextSelection: true,
+      defaultColDef: {
+        resizable: true,
+      },
+    };
+
+    const rowDataHistory = {{ history | tojson }};
+    const columnDefsHistory = [
+      { field: "Time", headerName: "Time", flex: 1 },
+      { field: "User", headerName: "User", flex: 1 },
+      { field: "Action", headerName: "Action", flex: 2 }
+    ];
+    const gridOptionsHistory = {
+      columnDefs: columnDefsHistory,
+      rowData: rowDataHistory,
+      domLayout: "autoHeight",
+      enableCellTextSelection: true,
+      defaultColDef: {
+        sortable: true,
+        filter: true,
+        resizable: true,
+      },
+    };
+
+    agGrid.createGrid(document.querySelector("#gridInfo"), gridOptionsInfo);
+    agGrid.createGrid(document.querySelector("#gridHistory"), gridOptionsHistory);
+</script>
+{% endblock %}

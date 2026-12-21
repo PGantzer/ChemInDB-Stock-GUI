@@ -1,0 +1,95 @@
+{% extends "base.html" %}
+
+{% block title %}{{ site_title }} - Update{% endblock %}
+
+{% block content %}
+
+<div class="row">
+    <div class="row modal-content border-danger" style="border:1px !important">
+        <h3>Database Update</h3>
+    </div>
+    <form id="updateForm" class="mt-0">
+        <div class="row">
+            <div class="col-12 col-md-4">
+              <label class="form-label" for="admin_barcode">Admin Barcode</label>
+              <input type="password" class="form-control mb-2" id="admin_barcode" name="admin_barcode" autocomplete="off" required>
+            </div>
+            <div class="col-12 col-md-4">
+              <label class="form-label" for="upload_file">File</label>
+              <input type="file" name="upload_file" id="upload_file" class="form-control mb-2"
+                     accept="{{ file_format.extensions | join(',') }}" aria-describedby="fileHelp" required>
+              <div id="fileHelp" class="form-text mb-2">{{ file_format.description }}</div>
+            </div>
+        </div>
+        <div class="row">
+            <div class="col-12">
+              <button type="submit" id="submit" class="btn btn-primary mb-2">Update database</button>
+            </div>
+        </div>
+    </form>
+
+    <div id="updateStatus" class="mt-2" hidden>
+        <h3>Database Update Result</h3>
+        <div class="progress mb-1" role="progressbar" aria-label="Update progress">
+            <div id="updateProgress" class="progress-bar" style="width: 0%"></div>
+        </div>
+        <p id="updateStep" class="small text-muted mb-2"></p>
+        <pre id="updateLog" class="border rounded p-2 small bg-light" style="max-height: 300px; overflow-y: auto; white-space: pre-wrap;"></pre>
+        <p id="updateResult" style="white-space: pre-wrap;"></p>
+    </div>
+</div>
+
+<script>
+  document.getElementById("updateForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const button = document.getElementById("submit");
+    const bar = document.getElementById("updateProgress");
+    const step = document.getElementById("updateStep");
+    const log = document.getElementById("updateLog");
+    const result = document.getElementById("updateResult");
+    const showError = (text) => { result.className = "text-danger"; result.textContent = text; };
+
+    button.disabled = true;
+    document.getElementById("updateStatus").hidden = false;
+    bar.style.width = "0%";
+    step.textContent = log.textContent = result.textContent = "";
+    result.className = "";
+    try {
+      const resp = await fetch("{{ url_for('update_stream') }}", { method: "POST", body: new FormData(e.target) });
+      if (!resp.ok) {
+        const data = await resp.json().catch(() => ({}));
+        showError(data.error || `Server error ${resp.status}`);
+        return;
+      }
+      const reader = resp.body.pipeThrough(new TextDecoderStream()).getReader();
+      let buffer = "";
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += value;
+        const chunks = buffer.split("\n\n");
+        buffer = chunks.pop();                     // an incomplete message waits for the next read
+        for (const chunk of chunks) {
+          const msg = JSON.parse(chunk.replace(/^data: /, ""));
+          if (msg.type === "log") {
+            log.textContent += msg.text + "\n";
+            log.scrollTop = log.scrollHeight;
+          } else if (msg.type === "progress") {
+            bar.style.width = `${100 * msg.done / msg.total}%`;
+            step.textContent = `${msg.step}: ${msg.done} / ${msg.total}`;
+          } else if (msg.type === "result") {
+            bar.style.width = "100%";
+            result.textContent = msg.text;
+          } else if (msg.type === "error") {
+            showError(msg.text);
+          }
+        }
+      }
+    } catch (err) {
+      showError(`Connection lost (${err.message}). The update goes on in the server: reload this page later.`);
+    } finally {
+      button.disabled = false;
+    }
+  });
+</script>
+{% endblock %}

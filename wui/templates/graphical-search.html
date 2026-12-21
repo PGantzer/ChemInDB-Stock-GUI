@@ -1,0 +1,303 @@
+{% extends "base.html" %}
+
+{% block title %}{{ site_title }}{% endblock %}
+
+{% block content %}
+
+<div class="row flex-shrink-0">
+  <div class="col-12 col-md-8 col-xl-7 col-xxl-6 border-end pe-3 flex-shrink-0">
+    <h3>Graphical search</h3>
+    <div class="editor-wrap" style='width:100%' >
+      <iframe id="ketcher-frame"
+              src="{{ url_for('static', path='standalone/index.html') }}
+?hiddenControls=copy-ket,sgroup,rgroup,reaction-plus,arrows,reaction-mapping-tools,shapes,text,images,fullscreen,
+settings,analyse,miew,bond-up,bond-down,bond-updown,bond-crossed,bond-any,bond-singledouble,bond-singlearomatic,enhanced-stereo,
+bond-doublearomatic,bond-dative,bond-haptic,bond-hydrogen,create-monomer,shapes,any-atom,extended-table,explicit-hydrogens
+&disableMacromoleculesEditor=true"
+              style="width: 100%; height: 100%; min-height:420px;"></iframe>
+    </div>
+
+    <div class="row">
+      <div class="col-12 col-sm-10 col-md-10 col-lg-10">
+        <div class="toolbar align-items-center pt-1 d-lg-inline-flex">
+          <div class="form-check form-check-inline ps-1">
+            <label class="form-label mb-0"><strong>Method:</strong></label>
+          </div>
+          <div class="input-group">
+            <div class="form-check form-check-inline">
+              <input class="form-check-input" type="radio" name="searchMethod" id="similarity" value="similarity" checked>
+              <label class="form-check-label" for="similarity">Similarity</label>
+            </div>
+            <div class="form-check form-check-inline">
+              <input class="form-check-input" type="radio" name="searchMethod" id="substructural" value="substructural">
+              <label class="form-check-label" for="substructural">Substructural</label>
+            </div>
+            <div class="form-check form-check-inline">
+              <input class="form-check-input" type="radio" name="searchMethod" id="exact" value="exact">
+              <label class="form-check-label" for="exact">Exact</label>
+            </div>
+          </div>
+        </div>
+        <div class="form-check form-check-inline">
+          <input class="form-check-input" type="checkbox" value="hide_unavailable" id="hide_unavailable" name="options" checked>
+          <label class="form-check-label fw-bold" for="hide_unavailable">Hide unavailable substances</label>
+        </div>
+
+      </div>
+      <div class="col-12 col-sm-2 col-md-2 col-lg-2 align-self-center pr-1">
+        <button type="button" class="btn btn-primary" id="saveBtn">Search</button>
+      </div>
+    </div>
+
+    <div id="result" class="pt-1"></div>
+  </div>
+  <div class="col-12 col-md-4 col-xl-5 col-xxl-6 ps-3 flex-shrink-0" >
+    <hr class="d-md-none">
+    <h3>Resulting molecules</h3>
+    <div id="gridMols" class="ag-theme-quartz" style="max-height: 480px; height: 480px;"></div>
+  </div>
+</div>
+
+<div class="row flex-grow-1">
+  <div class="col h-100 d-flex flex-column" style="min-height: 0;">
+    <hr class="my-3">
+    <h3>Resulting chemicals</h3>
+    <div class="flex-grow-1" style="min-height: 0;">
+      <div id="gridSubstances" class="ag-theme-quartz h-100"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+  let gridApiSubstances = null;
+
+  /* Molecules table */
+
+  const columnDefsMols = [
+    { field: "Structure", headerName: "Structure", flex: 3,
+      autoHeight: true,
+      cellRenderer: params => {
+        const v = params.value;
+        if (Number.isInteger(v)) {
+          const img = document.createElement("img");
+          img.src = '{{ url_for('get_picture_mol', type_object='molecules', size=50, idx='__MOL_ID__') }}'.replace("__MOL_ID__", v);
+          img.alt = `Molecule ${v}`;
+          return img;
+        }
+        return v ?? "";
+      },
+    },
+    { field: "Nb", headerName: "Nb", flex: 1 }
+  ];
+
+  const gridOptionsMols = {
+    columnDefs: columnDefsMols,
+    rowData: [],
+    overlayNoRowsTemplate: '<span style="padding: 10px;">Draw and search a molecule first</span>',
+    localeText: { loadingOoo: "Searching...", },
+    defaultColDef: {
+      resizable: true,
+    },
+    onRowClicked: async (event) => {
+      // "No results", "Invalid SMILES" and "Error" rows have no molecule id
+      if (!gridApiSubstances || !Number.isInteger(event.data.Structure)) return;
+      const hide = document.getElementById("hide_unavailable").checked;
+      const url = "{{ url_for('items_api_get', mol_id='__MOL_ID__', hide_unavailable='__HIDE__') }}"
+        .replace("__MOL_ID__", event.data.Structure)
+        .replace("__HIDE__", hide);
+      gridApiSubstances.setGridOption("loading", true);
+      try {
+        const resp = await fetch(url);
+        if (!resp.ok) throw new Error(`Server error ${resp.status}`);
+        gridApiSubstances.setGridOption("rowData", await resp.json());
+      } catch (err) {
+        gridApiSubstances.setGridOption("rowData", []);
+        document.getElementById("result").textContent = "Error: " + err.message;
+      } finally {
+        gridApiSubstances.setGridOption("loading", false);
+      }
+    },
+  };
+
+  const gridApiMols = agGrid.createGrid(document.querySelector("#gridMols"), gridOptionsMols);
+
+
+  /* Substances table */
+
+  function mergeKey(data) {
+    return `${data.cas}`;
+  }
+
+  const columnDefsSubstance = [
+    {
+      headerName: "Structure",
+      valueGetter: params =>
+        `${params.data.cas}`,
+      spanRows: ({ valueA, valueB }) => valueA && valueA === valueB,
+      autoHeight: true,
+      /* minWidth: 350, */
+      flex: 2,
+      cellClass: "merged-object-cell",
+      cellRenderer: params => {
+        const wrapper = document.createElement("div");
+        wrapper.style.display = "flex";
+        wrapper.style.gap = "6px";
+        wrapper.style.alignItems = "center";
+        wrapper.style.height = "100%";
+        wrapper.addEventListener("click", (e) => {
+          e.stopPropagation();
+        });
+
+        const img = document.createElement("img");
+        img.src = '{{ url_for('get_picture_mol', type_object='substances', size=50, idx='__MOL_ID__') }}'.replace(
+          "__MOL_ID__", params.data.id);
+        img.alt = "2D Structure";
+        img.style.display = "block";
+        wrapper.appendChild(img);
+
+        return wrapper;
+      },
+    },
+    {
+      headerName: "Name",
+      field: "name",
+      sortable: true,
+      filter: true,
+      flex: 3,
+      autoHeight: true,
+    },
+    {
+      headerName: "Barcode",
+      field: "barcode",
+      sortable: true,
+      filter: true,
+      flex: 2,
+      minWidth: 150,
+      autoHeight: true,
+    },
+    {
+      headerName: "CAS",
+      field: "cas",
+      sortable: true,
+      filter: true,
+      flex: 2,
+      autoHeight: true,
+    },
+    {
+      headerName: "Quantity",
+      field: "quantity",
+      sortable: true,
+      filter: true,
+      flex: 1,
+      autoHeight: true,
+    },
+    {
+      headerName: "Location",
+      field: "location",
+      sortable: true,
+      filter: true,
+      flex: 2,
+      autoHeight: true,
+    },
+    {
+      headerName: "Entry Date",
+      field: "entry",
+      sortable: true,
+      filter: true,
+      flex: 2,
+      autoHeight: true,
+    },
+  ];
+
+  const gridOptionsSubstance = {
+    columnDefs: columnDefsSubstance,
+    rowData: [],
+    domLayout: "autoHeight",
+    enableCellTextSelection: true,
+    overlayNoRowsTemplate: '<span style="padding: 10px;">Select a resulting molecule</span>',
+    localeText: { loadingOoo: "Searching...", },
+    rowClassRules: {
+        "group-separator": params => {
+          const current = params.data;
+          if (!current) return false;
+
+          const rowIndex = params.node.rowIndex;
+          if (rowIndex === 0) return true; // separator above first row
+
+          const prevNode = params.api.getDisplayedRowAtIndex(rowIndex - 1);
+          if (!prevNode || !prevNode.data) return false;
+
+          return mergeKey(current) !== mergeKey(prevNode.data);
+        },
+    },
+    enableCellSpan: true,
+    defaultColDef: {
+      resizable: true,
+    },
+    animateRows: true,
+    pagination: true,
+    paginationPageSize: 10,
+    paginationPageSizeSelector: [10, 20, 50, 100],
+
+    onRowClicked: (event) => {
+      window.open(
+        '{{ url_for('item_detail_page', item_id='__MOL_IDp__') }}'.replace("__MOL_IDp__", event.data.id),
+        "_blank", "noopener,noreferrer");
+    },
+  };
+
+  gridApiSubstances = agGrid.createGrid(document.querySelector("#gridSubstances"), gridOptionsSubstance);
+
+
+
+  /* Ketcher sync */
+
+  async function getKetcher(timeoutMs = 15000) {
+    const frame = document.getElementById("ketcher-frame");
+    const start = Date.now();
+    while (!frame.contentWindow?.ketcher) {   // Ketcher sets window.ketcher once it is ready
+      if (Date.now() - start > timeoutMs) throw new Error("the structure editor did not load, reload the page");
+      await new Promise(resolve => setTimeout(resolve, 200));
+    }
+    return frame.contentWindow.ketcher;
+  }
+
+  document.getElementById("saveBtn").addEventListener("click", async () => {
+    const resultBox = document.getElementById("result");
+
+    try {
+      gridApiMols.setGridOption("loading", true);
+      const ketcher = await getKetcher();
+      const searchMethod = document.querySelector('input[name="searchMethod"]:checked')?.value || "";
+      const options = Array.from(document.querySelectorAll('input[name="options"]:checked')).map(el => el.value);
+
+      const smi = await ketcher.getSmiles();
+      if (!smi) {
+        resultBox.textContent = "No structure is drawn.";
+        gridApiMols.setGridOption("loading", false);
+        return;
+      }
+      const formData = new FormData();
+      formData.append("smi", smi);
+      formData.append("searchMethod", searchMethod);
+      options.forEach(o => formData.append("options", o));
+
+      const resp = await fetch("{{ url_for('search_molecule') }}", {
+        method: "POST",
+        body: formData,
+      });
+
+      const data = await resp.json();
+      resultBox.textContent = "Searched structure SMILES: " + smi;
+      gridApiMols.setGridOption("rowData", data.rows);
+      gridApiMols.setGridOption("loading", false);
+    } catch (err) {
+      resultBox.textContent = "Error: " + err.message;
+      gridApiMols.setGridOption("rowData", [
+        { Structure: "Error", Nb: String() }
+      ]);
+      gridApiMols.setGridOption("loading", false);
+    }
+  });
+</script>
+{% endblock %}

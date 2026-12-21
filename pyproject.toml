@@ -1,0 +1,24 @@
+[project]
+name = 'ChemInDB-Stock-GUI'
+version = '1.0.0'
+description = 'GUI for ChemInDB-Stock chemical stock management'
+authors = [{name = 'Philippe Gantzer'}]
+license = 'LGPL-3.0-or-later'
+readme = 'README.md'
+requires-python = '>=3.11'
+dependencies = [
+    #'ChemInDB-Stock @ git+ssh://git@github.com/PGantzer/chemindb_stock.git',
+    'sqlalchemy>=2.1,<2.2',
+    'pandas>=2.3.0,<4',
+    'python-dotenv>=1.2',
+    'pubchempy>=1.0.5,<2.0.0',
+    'fastapi[standard-no-fastapi-cloud-cli]>=0.168.0',
+    'tzdata>=2026.6',
+]
+
+[tool.poetry]
+package-mode = false
+
+[build-system]
+requires = ['poetry-core>=2.0.0,<3.0.0']
+build-backend = 'poetry.core.masonry.api'
