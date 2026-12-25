@@ -7,11 +7,12 @@ license = 'LGPL-3.0-or-later'
 readme = 'README.md'
 requires-python = '>=3.11'
 dependencies = [
-    #'ChemInDB-Stock @ git+ssh://git@github.com/PGantzer/chemindb_stock.git',
+    'chemindb-stock>=1.0,<2',
     'sqlalchemy>=2.1,<2.2',
     'pandas>=2.3.0,<4',
     'python-dotenv>=1.2',
     'pubchempy>=1.0.5,<2.0.0',
+    'chython[racer-default]==2.21',
     'fastapi[standard-no-fastapi-cloud-cli]>=0.168.0',
     'tzdata>=2026.6',
 ]

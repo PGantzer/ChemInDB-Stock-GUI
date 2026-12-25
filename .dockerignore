@@ -1,0 +1,20 @@
+# Settings and secrets are not needed
+.env*
+.git
+.venv
+venv*
+**/__pycache__
+*.py[cod]
+.idea
+
+# local Poetry settings
+poetry.toml
+
+# database backups and import files
+*.sql
+*.sql.gz
+data/
+
+# static files
+wui/static/vendor
+wui/static/standalone

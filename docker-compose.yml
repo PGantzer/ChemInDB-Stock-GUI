@@ -1,0 +1,40 @@
+# Docker settings for ChemInDB-Stock-GUI and its associated database.
+# Run `docker compose up -d --build` to set it up.
+# All settings values are in the .env file of this folder (copy of example.env).
+name: chemindb-stock-gui
+
+services:
+  db:
+    image: postgres:18
+    restart: unless-stopped
+    command: ["postgres", "-c", "timezone=${DB_TIMEZONE:-UTC}"]
+    environment:
+      POSTGRES_USER: ${DB_USER:?please set DB_USER in .env}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?please set DB_PASSWORD in .env}
+      POSTGRES_DB: ${DB_DATABASE:?please set DB_DATABASE in .env}
+    volumes:
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  gui:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    environment: # these values win over the .env file inside the container: DB is docker-local
+      DB_HOST: db
+      DB_PORT: "5432"
+      GUI_HOST: 0.0.0.0
+      GUI_PORT: "8000"
+      GUI_FORWARDED_ALLOW_IPS: ${GUI_FORWARDED_ALLOW_IPS:-*}
+    ports:
+      - "${GUI_HOST:-127.0.0.1}:${GUI_PORT:-8000}:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  pgdata:
